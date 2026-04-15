@@ -114,4 +114,4 @@ All operations are logged via `pino` for enterprise observability.
 ---
 
 ## ⚖️ License
-MIT License. Created with precision by Ismail-2001.
+MIT License. Created with precision by Jamarius-Forston.
