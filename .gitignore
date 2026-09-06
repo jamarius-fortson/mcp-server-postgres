@@ -5,3 +5,4 @@ coverage/
 .env
 .env.local
 audit.json
+jest-integration.json

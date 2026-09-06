@@ -1,0 +1,113 @@
+name: CI
+
+# Every step here was run locally before it was written down. The Node version
+# below is the one that was actually exercised (24.18.0); package.json declares
+# engines >=18, which is not verified by this workflow or by anything else.
+
+on:
+  push:
+    branches: [main, production-readiness]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # The package lives in a subdirectory of the repository root.
+    working-directory: mcp-server-postgres
+
+jobs:
+  check:
+    name: Types, build and offline tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: mcp-server-postgres/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # `tsc` is this project's linter: strict, plus noUnusedLocals,
+      # noUnusedParameters, noImplicitOverride and noFallthroughCasesInSwitch.
+      # This covers the tests as well as the sources. See docs/adr/0003.
+      - name: Lint and type-check
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      # Fully offline: no database, no network, no credentials. If this ever
+      # needs a secret to pass, something has been wired up wrong.
+      - name: Offline test suite
+        run: npm test
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: mcp-server-postgres/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # Fails on any advisory in a production dependency that is not covered by
+      # a dated entry in audit-allowlist.json, on an entry past its review date,
+      # and on an entry whose advisory is no longer reported.
+      - name: Audit gate
+        run: npm run audit:gate
+
+  integration:
+    name: Integration tests against PostgreSQL 16
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: testpw
+          POSTGRES_DB: mcptest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mcptest"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: mcp-server-postgres/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # The suite uses describe.skip when TEST_DATABASE_URL is unset, so a
+      # database that never came up would otherwise report "13 skipped" and
+      # exit 0 -- indistinguishable from a green run. The guard below turns
+      # that into a failure.
+      - name: Integration test suite
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:testpw@127.0.0.1:5432/mcptest
+        run: npx jest --config jest.integration.config.js --json --outputFile=jest-integration.json
+
+      - name: Assert the integration suite actually ran
+        if: always()
+        run: node scripts/assert-integration-ran.mjs jest-integration.json

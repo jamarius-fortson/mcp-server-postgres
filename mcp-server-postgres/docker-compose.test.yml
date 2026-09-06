@@ -1,0 +1,37 @@
+# The throwaway PostgreSQL the integration suite runs against.
+#
+# This is the only container in the repository, and it is deliberately not an
+# image of the server -- see docs/adr/0004 for why packaging the server itself
+# was rejected. This one earns its place: the integration tests exist because
+# the pg_catalog queries behind describe_table type-check perfectly and can
+# still fail at run time, and they need a real PostgreSQL to prove otherwise.
+#
+#   docker compose -f docker-compose.test.yml up -d --wait
+#   TEST_DATABASE_URL=postgresql://postgres:testpw@127.0.0.1:55432/mcptest \
+#     npm run test:integration
+#   docker compose -f docker-compose.test.yml down -v
+#
+# The credentials are fixed, local and worthless on purpose: this database holds
+# nothing but the fixtures the suite creates, and is destroyed with `down -v`.
+# Port 55432 avoids colliding with a PostgreSQL already running on 5432.
+#
+# Version 16-alpine matches the CI service container. It is also the only
+# version this project has been exercised against -- see README limitations.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mcp-pg-test
+    environment:
+      POSTGRES_PASSWORD: testpw
+      POSTGRES_DB: mcptest
+    ports:
+      - "55432:5432"
+    # tmpfs, not a volume: this data is disposable and never needs to survive.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mcptest"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
