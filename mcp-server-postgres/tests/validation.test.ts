@@ -126,7 +126,7 @@ describe("tier enforcement", () => {
 
   it("READ_ONLY rejects SELECT INTO (NEW DEFECT: creates a table)", () => {
     expect(() => ro().validate("SELECT id INTO public.copy FROM public.users", [])).toThrow(
-      /Insufficient Privileges|Schema qualification/i
+      /Insufficient Privileges/i
     );
   });
 });
@@ -215,5 +215,53 @@ describe("tier configuration fails closed (NEW DEFECT)", () => {
       return; // constructing threw: fail-closed, which is the desired behaviour
     }
     expect(() => validator.validate("DROP TABLE public.users", [])).toThrow();
+  });
+});
+
+describe("comma-separated FROM lists (NEW DEFECT: only the first table was checked)", () => {
+  it("rejects an unqualified table after a comma", () => {
+    expect(() => ro().validate("SELECT a.id FROM public.t a, others o", [])).toThrow(
+      /Schema qualification/i
+    );
+  });
+
+  it("accepts a fully qualified comma list with aliases", () => {
+    expect(() =>
+      ro().validate("SELECT a.id FROM public.t AS a, other.u AS b WHERE a.id = b.id", [])
+    ).not.toThrow();
+  });
+
+  it("collects every table in the list for the audit trail", () => {
+    const stmt = ro().validate("SELECT a.id FROM public.t a, other.u b WHERE a.id = b.id", []);
+    expect(stmt.tableNames).toEqual(["public.t", "other.u"]);
+  });
+});
+
+describe("data-modifying CTEs are still bounded (NEW DEFECT)", () => {
+  it("rejects an unbounded DELETE hidden behind a WITH clause", () => {
+    expect(() =>
+      rw().validate("WITH ids AS (SELECT 1 AS id) DELETE FROM public.users", [])
+    ).toThrow(/UNBOUNDED WRITE/i);
+  });
+
+  it("rejects an unbounded DELETE inside the CTE itself", () => {
+    expect(() =>
+      rw().validate("WITH gone AS (DELETE FROM public.users RETURNING id) SELECT id FROM gone", [])
+    ).toThrow(/UNBOUNDED WRITE/i);
+  });
+
+  it("accepts a bounded one", () => {
+    expect(() =>
+      rw().validate(
+        "WITH gone AS (DELETE FROM public.users WHERE id = $1 RETURNING id) SELECT id FROM gone",
+        [1]
+      )
+    ).not.toThrow();
+  });
+
+  it("a subquery's WHERE does not satisfy a top-level DELETE", () => {
+    expect(() =>
+      rw().validate("DELETE FROM public.users USING (SELECT id FROM public.t WHERE x = 1) s", [])
+    ).toThrow(/UNBOUNDED WRITE/i);
   });
 });
