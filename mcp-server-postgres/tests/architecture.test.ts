@@ -120,6 +120,16 @@ describe("repository hygiene", () => {
     expect(readFileSync(license, "utf8")).toMatch(/MIT License/);
   });
 
+  it("says plainly that nl_query is not implemented", () => {
+    const readme = readFileSync(join(ROOT, "..", "README.md"), "utf8");
+    expect(readme).toMatch(/nl_query is not implemented|Not configured in this build/i);
+  });
+
+  it("keeps a limitations section", () => {
+    const readme = readFileSync(join(ROOT, "..", "README.md"), "utf8");
+    expect(readme).toMatch(/## Limitations/);
+  });
+
   it("ships a .env.example", () => {
     expect(existsSync(join(ROOT, ".env.example"))).toBe(true);
   });
@@ -135,8 +145,12 @@ describe("repository hygiene", () => {
     expect(undocumented).toEqual([]);
   });
 
-  it("the README does not promise a tool that does not exist", () => {
-    const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  it("the README documents every tool the server advertises", () => {
+    // The canonical documentation is the repository README; the package README
+    // points at it so there is only one copy to keep accurate.
+    const readme =
+      readFileSync(join(ROOT, "..", "README.md"), "utf8") +
+      readFileSync(join(ROOT, "README.md"), "utf8");
     const { toolDefinitions } = require("../src/tools.js");
     const { loadConfig } = require("../src/config.js");
     const names = toolDefinitions(loadConfig({ DATABASE_URL: "postgresql://u:p@h:5432/d" })).map(

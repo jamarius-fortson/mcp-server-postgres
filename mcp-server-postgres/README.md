@@ -1,117 +1,45 @@
-# 🚀 mcp-server-postgres
+# mcp-server-postgres
 
-**Production-Grade, Schema-Aware PostgreSQL Agent via Model Context Protocol (MCP)**
+A capability-tiered SQL gateway that puts PostgreSQL behind a Model Context Protocol server. Every
+path to the database goes through one validator, and there is no second path.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![MCP Compliant](https://img.shields.io/badge/MCP-Compliant-blue.svg)](https://modelcontextprotocol.io)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](http://makeapullrequest.com)
+**The full documentation is the [repository README](../README.md)** — architecture, the tier table,
+the validation rules, the two-phase DDL flow, configuration, and the limitations list. This file is
+the package-level pointer to it, so there is one copy to keep honest rather than two.
 
-`mcp-server-postgres` is an intelligent database isolation layer designed to bridge the gap between Large Language Models (LLMs) and production PostgreSQL clusters. Developed with a security-first, schema-aware architecture, it translates natural language requests into validated, optimized, and ACID-compliant SQL.
+## Quick start
 
----
-
-## 🏗️ Technical Architecture
-
-```mermaid
-graph TD
-    Client[MCP Client/LLM] -->|JSON-RPC| Server[MCP Server Hub]
-    Server -->|Validation| Guard[Security Guardrails]
-    Guard -->|AST/Pattern Scan| SQL[Validated SQL]
-    SQL -->|Execution| Pool[Connection Pool Manager]
-    Pool -->|Write Ops| Primary[Primary DB]
-    Pool -->|Read Ops| Replica[Read Replicas]
-    Pool -->|Auditing| Audit[Pino Structured Logs]
-```
-
-### Key Architectural Pillars
-
-- **Zero-Trust Safety Pipeline**: Multi-stage validation including "SELECT *" detection, mandatory schema qualification, and SQL injection prevention.
-- **Intelligent Pagination**: Transparent query wrapping to ensure result boundedness (Default: 100 rows) without performance degradation.
-- **Dynamic Schema Introspection**: Enables LLMs to resolve exact table relationships and indexes in real-time.
-- **Isolation Layers**: Implements strict Permission Tiers (`READ_ONLY` to `ADMIN`) to maintain least-privilege principles.
-
----
-
-## 🔒 Security Guardrails (Non-Negotiable)
-
-1.  **Rule-01: No Unbounded Writes**: Rejects any `UPDATE` or `DELETE` missing an explicit `WHERE` clause.
-2.  **Rule-04: DDL Confirmation**: High-risk schema mutations require a two-step tokenized confirmation flow.
-3.  **Masking**: Native support for PII redaction on sensitive columns (e.g., `password_hash`, `ssn`).
-4.  **Transaction Wrapping**: All multi-statement operations are executed inside durable `BEGIN/COMMIT` blocks.
-
----
-
-## 🛠️ Configuration
-
-Configure your environment variables in `.env`:
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `DATABASE_URL` | Primary PostgreSQL DSN | **Required** |
-| `READ_REPLICA_URL` | Optional replica DSN for read routing | `null` |
-| `PERMISSION_TIER` | `READ_ONLY` \| `READ_WRITE` \| `DDL_ALLOWED` \| `ADMIN` | `READ_ONLY` |
-| `MASKED_COLUMNS` | Comma-separated list of columns to redact | `null` |
-| `MAX_ROWS` | Hard upper limit for result pages | `100` |
-| `SLOW_QUERY_THRESHOLD_MS` | Warning threshold for latency | `500` |
-
----
-
-## 📋 Toolset API
-
-- **`query(sql, params, page, page_size)`**: Executes validated SQL. Includes auto-pagination.
-- **`nl_query(request, context)`**: High-level translation interface (requires LLM bridge).
-- **`schema_inspect(schema, table)`**: Deep introspection of schema metadata.
-- **`list_tables(schema)`**: Optimized enumeration of current database schema.
-- **`describe_table(schema, table)`**: Column definitions, indexes, and FK relationships.
-- **`explain(sql, params)`**: Transparent query analyzer with cost estimation.
-- **`transaction(operations)`**: Atomic batch execution for complex mutations.
-- **`confirm_ddl(token)`**: Final execution of verified schema changes.
-
----
-
-## 🚦 Getting Started
-
-### Development
 ```bash
 npm install
 npm run build
-npm run start
+DATABASE_URL=postgresql://user:pass@localhost:5432/db npm start
 ```
 
-### Integration with Claude Desktop
-Add to yours `claude_desktop_config.json`:
-```json
-{
-  "mcpServers": {
-    "postgres": {
-      "command": "node",
-      "args": ["/absolute/path/to/mcp-server-postgres/dist/index.js"],
-      "env": {
-        "DATABASE_URL": "postgresql://user:pass@localhost:5432/db",
-        "PERMISSION_TIER": "READ_WRITE"
-      }
-    }
-  }
-}
-```
+## Scripts
 
----
+| Script | What it does |
+|---|---|
+| `npm run build` | Compile `src/` to `dist/` |
+| `npm start` | Run the compiled server over stdio |
+| `npm run dev` | Run from source with reload |
+| `npm test` | 182 offline tests: no database, no network, no credentials |
+| `npm run typecheck` | Type-check sources and tests |
+| `npm run test:integration` | Integration tests; needs `TEST_DATABASE_URL`, otherwise skips |
 
-## 📈 Observability & Logging
-All operations are logged via `pino` for enterprise observability.
-```json
-{
-  "level": "INFO",
-  "module": "audit",
-  "operation_type": "QUERY",
-  "affected_tables": ["public.users"],
-  "execution_ms": 12.4,
-  "row_count": 8,
-  "agent_identity": "mcp-server-postgres"
-}
-```
+## Tools
 
----
+`query`, `nl_query`, `schema_inspect`, `list_tables`, `describe_table`, `explain`, `transaction`,
+`confirm_ddl`.
 
-## ⚖️ License
-MIT License. Created with precision by Jamarius-Forston.
+`nl_query` is **not configured** in this build: there is no NL-to-SQL provider registered and no
+language model integration in this repository, so it returns an explicit error. See the repository
+README for the reasoning and the provider seam.
+
+## Configuration
+
+Copy [`.env.example`](.env.example) to `.env`. Every variable is validated at startup; an
+unrecognised `PERMISSION_TIER` stops the server rather than silently disabling the tier checks.
+
+## License
+
+MIT. See [LICENSE](../LICENSE).
