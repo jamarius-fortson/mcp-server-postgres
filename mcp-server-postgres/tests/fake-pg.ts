@@ -38,7 +38,7 @@ export class FakePool {
   releases = 0;
   clients: FakeClient[] = [];
   /** sql-substring -> canned result. First match wins. */
-  responders: Array<{ match: (sql: string) => boolean; rows: any[] }> = [];
+  responders: Array<{ match: (sql: string) => boolean; rows: any[]; rowCount?: number }> = [];
   /** sql-substring -> error to throw. */
   failures: Array<{ match: (sql: string) => boolean; error: Error }> = [];
 
@@ -61,9 +61,13 @@ export class FakePool {
     return this;
   }
 
-  respond(match: string | ((sql: string) => boolean), rows: any[]): this {
+  /**
+   * @param rowCount overrides the reported rows-affected, which for a write is
+   * not the same thing as the number of rows returned.
+   */
+  respond(match: string | ((sql: string) => boolean), rows: any[], rowCount?: number): this {
     const fn = typeof match === "string" ? (s: string) => s.includes(match) : match;
-    this.responders.push({ match: fn, rows });
+    this.responders.push({ match: fn, rows, rowCount });
     return this;
   }
 
@@ -76,7 +80,9 @@ export class FakePool {
   record(sql: string, params: any[] = []): any {
     this.queries.push({ sql, params });
     for (const f of this.failures) if (f.match(sql)) throw f.error;
-    for (const r of this.responders) if (r.match(sql)) return { rows: r.rows, rowCount: r.rows.length };
+    for (const r of this.responders) {
+      if (r.match(sql)) return { rows: r.rows, rowCount: r.rowCount ?? r.rows.length };
+    }
     return { rows: [], rowCount: 0 };
   }
 
