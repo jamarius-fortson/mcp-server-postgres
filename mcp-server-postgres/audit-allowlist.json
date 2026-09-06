@@ -1,0 +1,30 @@
+{
+  "$comment": [
+    "Advisories in production dependencies that are known, assessed and not acted on yet.",
+    "Every entry needs a reason specific to how THIS server uses the package, and a review_by",
+    "date. scripts/audit-gate.mjs fails CI on an advisory that is not listed here, on an entry",
+    "past its review_by date, and on an entry whose advisory npm no longer reports."
+  ],
+  "exceptions": [
+    {
+      "url": "https://github.com/advisories/GHSA-w48q-cv73-mx4w",
+      "module": "@modelcontextprotocol/sdk",
+      "severity": "high",
+      "title": "MCP TypeScript SDK does not enable DNS rebinding protection by default",
+      "assessed": "2026-09-06",
+      "review_by": "2026-12-06",
+      "why_not_fixed": [
+        "The only fix is @modelcontextprotocol/sdk 1.24+, a breaking change from the pinned 0.6.x.",
+        "That upgrade is a code change, not a documentation change, and is out of scope for this pass."
+      ],
+      "why_it_does_not_apply_here": [
+        "The advisory concerns DNS rebinding against the SDK's HTTP and SSE server transports,",
+        "which bind a local port that a browser on the same machine can be tricked into calling.",
+        "src/index.ts connects only a StdioServerTransport; the process listens on no socket.",
+        "tests/architecture.test.ts asserts that index.ts is the only file importing the SDK,",
+        "so a second transport cannot be introduced elsewhere without that test failing."
+      ],
+      "residual_risk": "Any future move to the HTTP or SSE transport makes this advisory apply immediately, and the SDK must be upgraded first."
+    }
+  ]
+}

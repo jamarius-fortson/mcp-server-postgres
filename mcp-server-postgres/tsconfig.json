@@ -6,6 +6,13 @@
     "outDir": "./dist",
     "rootDir": "./src",
     "strict": true,
+    // This project has no separate linter. `tsc` is the lint: these four flags
+    // cover the checks a TypeScript ESLint preset would add that are not
+    // already implied by `strict`, at no dependency cost. See docs/adr/0003.
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
